@@ -1,65 +1,152 @@
-from src.data_preprocessing import preprocess_data
-from src.rfm_analysis import create_rfm
-from src.pca_analysis import perform_pca
-from src.clustering import perform_clustering
+import os
+import pandas as pd
+import matplotlib.pyplot as plt
 
-from src.visualization import (
-    plot_elbow,
-    plot_customer_clusters,
-    plot_pca_clusters
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+
+# ==========================
+# Create Output Folder
+# ==========================
+os.makedirs("outputs", exist_ok=True)
+
+# ==========================
+# Load Dataset
+# ==========================
+df = pd.read_csv("dataset/Mall_Customers.csv")
+
+print("Dataset Loaded Successfully\n")
+print(df.head())
+
+# ==========================
+# Convert Gender to Numeric
+# ==========================
+df["Gender"] = df["Gender"].map({
+    "Male": 0,
+    "Female": 1
+})
+
+# ==========================
+# Select Features
+# ==========================
+X = df[
+    [
+        "Gender",
+        "Age",
+        "Annual Income (k$)",
+        "Spending Score (1-100)"
+    ]
+]
+
+# ==========================
+# Scale Data
+# ==========================
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# ==========================
+# Elbow Method
+# ==========================
+inertia = []
+
+for k in range(1, 11):
+    kmeans = KMeans(
+        n_clusters=k,
+        random_state=42,
+        n_init=10
+    )
+
+    kmeans.fit(X_scaled)
+    inertia.append(kmeans.inertia_)
+
+plt.figure(figsize=(8, 5))
+plt.plot(range(1, 11), inertia, marker="o")
+plt.title("Elbow Method")
+plt.xlabel("Number of Clusters")
+plt.ylabel("Inertia")
+plt.grid(True)
+
+plt.savefig("outputs/elbow_method.png")
+plt.show()
+plt.close()
+
+# ==========================
+# K-Means Clustering
+# ==========================
+optimal_clusters = 5
+
+kmeans = KMeans(
+    n_clusters=optimal_clusters,
+    random_state=42,
+    n_init=10
 )
 
+clusters = kmeans.fit_predict(X_scaled)
 
-def main():
+df["Cluster"] = clusters
 
-    file_path = "dataset/Mall_Customers.csv"
+# ==========================
+# PCA
+# ==========================
+pca = PCA(n_components=2)
+pca_data = pca.fit_transform(X_scaled)
 
-    print("Loading Dataset...")
+# ==========================
+# PCA Cluster Plot
+# ==========================
+plt.figure(figsize=(8, 6))
 
-    df, scaled_data = preprocess_data(file_path)
+scatter = plt.scatter(
+    pca_data[:, 0],
+    pca_data[:, 1],
+    c=clusters
+)
 
-    print("Creating RFM Analysis...")
+plt.title("Customer Segmentation using PCA")
+plt.xlabel("PCA Component 1")
+plt.ylabel("PCA Component 2")
 
-    rfm = create_rfm(df)
+plt.savefig("outputs/pca_clusters.png")
+plt.show()
+plt.close()
 
-    print(rfm.head())
+# ==========================
+# Customer Cluster Plot
+# ==========================
+plt.figure(figsize=(8, 6))
 
-    print("Applying PCA...")
+plt.scatter(
+    df["Annual Income (k$)"],
+    df["Spending Score (1-100)"],
+    c=df["Cluster"]
+)
 
-    pca_data = perform_pca(scaled_data)
+plt.title("Customer Segments")
+plt.xlabel("Annual Income (k$)")
+plt.ylabel("Spending Score (1-100)")
 
-    print("Performing Clustering...")
+plt.savefig("outputs/customer_clusters.png")
+plt.show()
+plt.close()
 
-    labels, inertia = perform_clustering(
-        scaled_data
-    )
+# ==========================
+# Cluster Report
+# ==========================
+cluster_report = df.groupby(
+    "Cluster"
+).mean(numeric_only=True)
 
-    df["Cluster"] = labels
+print("\nCluster Report:")
+print(cluster_report)
 
-    plot_elbow(inertia)
+cluster_report.to_csv(
+    "outputs/cluster_report.csv"
+)
 
-    plot_customer_clusters(df)
-
-    plot_pca_clusters(
-        pca_data,
-        labels
-    )
-
-    cluster_report = df.groupby(
-        "Cluster"
-    ).mean(numeric_only=True)
-
-    cluster_report.to_csv(
-        "outputs/cluster_report.csv"
-    )
-
-    print("\nCluster Report")
-    print(cluster_report)
-
-    print(
-        "\nProject Completed Successfully"
-    )
-
-
-if __name__ == "__main__":
-    main()
+print("\nProject Completed Successfully")
+print("\nFiles Generated:")
+print("- outputs/elbow_method.png")
+print("- outputs/customer_clusters.png")
+print("- outputs/pca_clusters.png")
+print("- outputs/cluster_report.csv")
